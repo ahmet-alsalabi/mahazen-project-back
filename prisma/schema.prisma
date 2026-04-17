@@ -1,0 +1,188 @@
+// Mahazen Inventory Management System - Database Schema
+// نظام المحزن لإدارة المخزون
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =====================
+// User & Authentication
+// =====================
+
+model User {
+  id           Int           @id @default(autoincrement())
+  email        String        @unique
+  password     String
+  name         String
+  role         Role          @default(USER)
+  isActive     Boolean       @default(true)
+  transactions Transaction[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+enum Role {
+  ADMIN
+  USER
+  VIEWER
+}
+
+// =====================
+// Items (المواد)
+// =====================
+
+model Item {
+  id        Int    @id @default(autoincrement())
+  name      String
+
+  parentId  Int?
+  parent    Item?  @relation("ItemHierarchy", fields: [parentId], references: [id])
+  children  Item[] @relation("ItemHierarchy")
+
+  type      ItemType
+
+  unit      String @default("قطعة")
+  minStock  Int    @default(0)
+
+  currentStock Int @default(0)
+
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+enum ItemType {
+  MATERIAL
+  SUPPLY
+}
+
+// =====================
+// Customers/Suppliers (العملاء/الموردين)
+// =====================
+
+model Customer {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  type         CustomerType  @default(CUSTOMER)
+  phone        String?
+  email        String?
+  balance      Decimal       @default(0) @db.Decimal(12, 2)
+  notes        String?
+  isActive     Boolean       @default(true)
+  transactions Transaction[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+enum CustomerType {
+  SUPPLIER
+  CUSTOMER
+}
+
+// =====================
+// Departments/Transaction Types (الأقسام)
+// =====================
+
+model Department {
+  id           Int            @id @default(autoincrement())
+  name         String         @unique
+  nameEn       String?
+  type         DepartmentType @unique
+  description  String?
+  affectsStock StockEffect    @default(NONE)
+  isActive     Boolean        @default(true)
+  transactions Transaction[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+enum DepartmentType {
+  INVENTORY
+  PURCHASE
+  SALE
+  PURCHASE_RETURN
+  SALE_RETURN
+  EXPENSE
+}
+
+enum StockEffect {
+  INCREASE
+  DECREASE
+  NONE
+}
+
+// =====================
+// Transactions (المعاملات)
+// =====================
+
+model Transaction {
+  id           Int         @id @default(autoincrement())
+  serialNumber Int         @unique @default(autoincrement())
+  date         DateTime    @default(now())
+
+  departmentId Int
+  department   Department  @relation(fields: [departmentId], references: [id])
+
+  customerId   Int?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  itemId       Int?
+  item         Item?       @relation(fields: [itemId], references: [id])
+
+  userId       Int
+  user         User        @relation(fields: [userId], references: [id])
+
+  quantity     Int         @default(0)
+  unitPrice    Decimal     @default(0) @db.Decimal(10, 2)
+  totalAmount  Decimal     @default(0) @db.Decimal(12, 2)
+  payment      Decimal     @default(0) @db.Decimal(12, 2)
+  discount     Decimal     @default(0) @db.Decimal(10, 2)
+
+  warehouse    String?
+  movementType String?
+
+  notes        String?
+  reference    String?
+
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([date])
+  @@index([departmentId])
+  @@index([customerId])
+  @@index([itemId])
+}
+
+// =====================
+// Expenses (المصاريف)
+// =====================
+
+model Expense {
+  id          Int      @id @default(autoincrement())
+  date        DateTime @default(now())
+  amount      Decimal  @db.Decimal(12, 2)
+  description String
+  category    String?
+  reference   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// =====================
+// Settings (الإعدادات)
+// =====================
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  type      String   @default("string")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
