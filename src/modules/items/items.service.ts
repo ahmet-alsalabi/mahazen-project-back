@@ -1,8 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateItemDto, UpdateItemDto } from './dto';
-import { wrapResponse, formatSingle, formatList, paginationParams } from '../../common';
-import { BadRequestException } from '@nestjs/common';
+import { wrapResponse, formatSingle, formatList, paginationParams, Messages } from '../../common';
 
 @Injectable()
 export class ItemsService {
@@ -14,13 +13,7 @@ export class ItemsService {
     const { skip, take } = paginationParams(page, limit);
 
     const where = search
-      ? {
-        OR: [
-          { name: { contains: search, mode: 'insensitive' as const } },
-          { nameEn: { contains: search, mode: 'insensitive' as const } },
-          { barcode: { contains: search, mode: 'insensitive' as const } },
-        ],
-      }
+      ? { name: { contains: search, mode: 'insensitive' as const } }
       : {};
 
     const [items, total] = await Promise.all([
@@ -33,7 +26,7 @@ export class ItemsService {
       this.prisma.item.count({ where }),
     ]);
 
-    return wrapResponse(formatList(items, this.basePath, total, page, limit));
+    return wrapResponse(formatList(items, this.basePath, total, page, limit), Messages.ITEMS_RETRIEVED);
   }
 
   async findOne(id: number) {
@@ -49,26 +42,21 @@ export class ItemsService {
     });
 
     if (!item) {
-      throw new NotFoundException(`المادة رقم ${id} غير موجودة`);
+      throw new NotFoundException(Messages.ITEM_NOT_FOUND);
     }
 
-    return wrapResponse(formatSingle(item, this.basePath));
+    return wrapResponse(formatSingle(item, this.basePath), Messages.ITEM_RETRIEVED);
   }
 
   async create(dto: CreateItemDto) {
     await this.validateNoCycle(0, dto.parentId);
+
     const item = await this.prisma.item.create({
-      data: {
-        name: dto.name,
-        parentId: dto.parentId,
-        type: dto.type || 'MATERIAL',
-        minStock: dto.minStock || 0,
-      },
+      data: { ...dto, type: dto.type ?? 'MATERIAL' },
     });
 
-    return wrapResponse(formatSingle(item, this.basePath));
+    return wrapResponse(formatSingle(item, this.basePath), Messages.ITEM_CREATED);
   }
-
 
   async update(id: number, dto: UpdateItemDto) {
     await this.validateNoCycle(id, dto.parentId);
@@ -76,7 +64,6 @@ export class ItemsService {
 
     if (dto.parentId) {
       const isCycle = await this.checkIfCycle(id, dto.parentId);
-
       if (isCycle) {
         throw new BadRequestException('لا يمكن اختيار عنصر فرعي كأب (Cycle)');
       }
@@ -87,27 +74,22 @@ export class ItemsService {
       data: dto,
     });
 
-    return wrapResponse(formatSingle(item, this.basePath), 'تم تحديث المادة بنجاح');
+    return wrapResponse(formatSingle(item, this.basePath), Messages.ITEM_UPDATED);
   }
 
   async remove(id: number) {
-    await this.findOne(id); // Check existence
-
+    await this.findOne(id);
     await this.prisma.item.delete({ where: { id } });
-
-    return wrapResponse(null, 'تم حذف المادة بنجاح');
+    return wrapResponse(null, Messages.ITEM_DELETED);
   }
 
   /**
    * Recalculates the accurate currentStock for a given item by aggregating
    * all its transactions from source of truth.
-   * Formula: currentStock = initialStock + SUM(inbound) - SUM(outbound)
+   * Formula: currentStock = SUM(inbound) - SUM(outbound)
    */
   async syncItemStock(itemId: number): Promise<void> {
-    const item = await this.prisma.item.findUnique({
-      where: { id: itemId },
-      select: { initialStock: true },
-    });
+    const item = await this.prisma.item.findUnique({ where: { id: itemId } });
     if (!item) return;
 
     const inboundTypes = ['INVENTORY', 'PURCHASE', 'SALE_RETURN'];
@@ -124,10 +106,7 @@ export class ItemsService {
       }),
     ]);
 
-    const newStock =
-      item.initialStock +
-      (inbound._sum.quantity ?? 0) -
-      (outbound._sum.quantity ?? 0);
+    const newStock = (inbound._sum.quantity ?? 0) - (outbound._sum.quantity ?? 0);
 
     await this.prisma.item.update({
       where: { id: itemId },
@@ -147,7 +126,6 @@ export class ItemsService {
       });
 
       if (!parent) break;
-
       currentId = parent.parentId!;
     }
 
@@ -177,46 +155,31 @@ export class ItemsService {
       items: summary,
       totalItems: items.length,
       lowStockCount,
-    });
+    }, Messages.ITEMS_RETRIEVED);
   }
 
-  /**
-   * Get items tree structure
-   * Returns hierarchical structure of materials or supplies
-   */
   async getItemsTree(type?: 'MATERIAL' | 'SUPPLY') {
     const where: any = { parentId: null };
-    if (type) {
-      where.type = type;
-    }
+    if (type) where.type = type;
 
     const rootItems = await this.prisma.item.findMany({
       where,
       include: {
         children: {
           include: {
-            children: true, // Support up to 3 levels
+            children: true,
           },
         },
       },
       orderBy: { name: 'asc' },
     });
 
-    return wrapResponse(rootItems);
+    return wrapResponse(rootItems, Messages.ITEMS_RETRIEVED);
   }
 
-  /**
-   * Get only leaf nodes (items that can be used in transactions)
-   */
   async getLeafNodes(type?: 'MATERIAL' | 'SUPPLY') {
-    const where: any = {
-      children: {
-        none: {},
-      },
-    };
-    if (type) {
-      where.type = type;
-    }
+    const where: any = { children: { none: {} } };
+    if (type) where.type = type;
 
     const leafNodes = await this.prisma.item.findMany({
       where,
@@ -230,7 +193,6 @@ export class ItemsService {
       orderBy: { name: 'asc' },
     });
 
-    // Format with full path
     const formattedNodes = leafNodes.map((item) => {
       const path = [];
       let current: any = item;
@@ -240,39 +202,35 @@ export class ItemsService {
         current = current.parent;
       }
 
-      return {
-        ...item,
-        fullPath: path.join(' > '),
-        path,
-      };
+      return { ...item, fullPath: path.join(' > '), path };
     });
 
-    return wrapResponse(formattedNodes);
+    return wrapResponse(formattedNodes, Messages.ITEMS_RETRIEVED);
   }
 
   async validateNoCycle(itemId: number, parentId?: number | null) {
-  if (!parentId) return;
+    if (!parentId) return;
 
-  if (itemId === parentId) {
-    throw new BadRequestException('لا يمكن ربط العنصر بنفسه');
-  }
-
-  let current = await this.prisma.item.findUnique({
-    where: { id: parentId },
-    select: { id: true, parentId: true },
-  });
-
-  while (current) {
-    if (current.parentId === itemId) {
-      throw new BadRequestException('لا يمكن إنشاء حلقة (cycle)');
+    if (itemId === parentId) {
+      throw new BadRequestException('لا يمكن ربط العنصر بنفسه');
     }
 
-    if (!current.parentId) break;
-
-    current = await this.prisma.item.findUnique({
-      where: { id: current.parentId },
+    let current = await this.prisma.item.findUnique({
+      where: { id: parentId },
       select: { id: true, parentId: true },
     });
+
+    while (current) {
+      if (current.parentId === itemId) {
+        throw new BadRequestException('لا يمكن إنشاء حلقة (cycle)');
+      }
+
+      if (!current.parentId) break;
+
+      current = await this.prisma.item.findUnique({
+        where: { id: current.parentId },
+        select: { id: true, parentId: true },
+      });
+    }
   }
-}
 }

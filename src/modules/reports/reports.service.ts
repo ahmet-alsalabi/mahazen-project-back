@@ -14,10 +14,8 @@ export class ReportsService {
     if (dto.rootItemId) {
       targetItemIds = await this.findAllLeafIdsFormatted(dto.rootItemId);
     } else {
-      // Default: limited to active leaf items to prevent overloading if DB is huge
-      // But for this use case, we assume we want full visibility if no filter
       const leaves = await this.prisma.item.findMany({
-        where: { isLeaf: true, isActive: true },
+        where: { children: { none: {} }, isActive: true },
         select: { id: true },
       });
       targetItemIds = leaves.map((i) => i.id);
@@ -33,7 +31,10 @@ export class ReportsService {
         name: true,
         type: true,
         unit: true,
+        parentId: true,
+        parent: { select: { id: true, name: true } },
       },
+      orderBy: [{ parentId: 'asc' }, { name: 'asc' }],
     });
 
     // 3. Build Where Clause
@@ -86,6 +87,8 @@ export class ReportsService {
         name: item.name,
         type: item.type,
         unit: item.unit,
+        parentId: item.parentId ?? null,
+        parentName: (item as any).parent?.name ?? null,
         inventoryCount: 0,
         purchases: 0,
         purchaseReturns: 0,
@@ -137,32 +140,68 @@ export class ReportsService {
     return result;
   }
 
-  // Optimized Helper to get leaf IDs
-  private async findAllLeafIdsFormatted(rootId: number): Promise<number[]> {
-    // 1. Fetch all items relevant to hierarchy (lightweight)
-    const allItems = await this.prisma.item.findMany({
-      select: { id: true, parentId: true, isLeaf: true },
+  async getAmanaRecords(startDate?: string, endDate?: string, personId?: number) {
+    const where: any = {
+      department: { type: DepartmentType.AMANA },
+    };
+
+    if (startDate) where.date = { ...where.date, gte: new Date(startDate) };
+    if (endDate) where.date = { ...where.date, lte: new Date(endDate) };
+    if (personId) where.customerId = personId;
+
+    const records = await this.prisma.transaction.findMany({
+      where,
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        date: true,
+        quantity: true,
+        notes: true,
+        customer: { select: { name: true } },
+        item: {
+          select: {
+            name: true,
+            parent: { select: { name: true } },
+          },
+        },
+      },
     });
 
-    // 2. Build Tree / Traverse in memory
+    return records.map((r) => ({
+      id: r.id,
+      date: r.date.toISOString(),
+      customerName: r.customer?.name ?? null,
+      itemName: r.item?.name ?? null,
+      itemParentName: (r.item as any)?.parent?.name ?? null,
+      quantity: r.quantity,
+      notes: r.notes ?? null,
+    }));
+  }
+
+  // Optimized Helper to get leaf IDs
+  private async findAllLeafIdsFormatted(rootId: number): Promise<number[]> {
+    const allItems = await this.prisma.item.findMany({
+      select: { id: true, parentId: true },
+    });
+
+    const childrenMap = new Map<number, number[]>();
+    for (const item of allItems) {
+      if (item.parentId != null) {
+        if (!childrenMap.has(item.parentId)) childrenMap.set(item.parentId, []);
+        childrenMap.get(item.parentId)!.push(item.id);
+      }
+    }
+
     const leaves: number[] = [];
     const queue = [rootId];
-    
-    // Check if root itself is leaf
-    const rootItem = allItems.find(i => i.id === rootId);
-    if(rootItem && rootItem.isLeaf) return [rootId];
 
     while (queue.length > 0) {
-      const currentId = queue.shift();
-      // Find children
-      const children = allItems.filter((i) => i.parentId === currentId);
-      
-      for (const child of children) {
-        if (child.isLeaf) {
-          leaves.push(child.id);
-        } else {
-          queue.push(child.id);
-        }
+      const currentId = queue.shift()!;
+      const children = childrenMap.get(currentId) ?? [];
+      if (children.length === 0) {
+        leaves.push(currentId);
+      } else {
+        queue.push(...children);
       }
     }
 

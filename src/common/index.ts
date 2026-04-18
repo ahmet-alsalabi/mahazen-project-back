@@ -1,4 +1,5 @@
 // Response wrapper helpers
+export { Messages } from './messages.enum';
 
 export interface ApiResponse<T> {
   success: boolean;

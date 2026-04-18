@@ -50,7 +50,11 @@ model Item {
 
   currentStock Int @default(0)
 
+  isLeaf    Boolean @default(false)
+
   isActive  Boolean @default(true)
+
+  transactions Transaction[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -109,6 +113,7 @@ enum DepartmentType {
   PURCHASE_RETURN
   SALE_RETURN
   EXPENSE
+  AMANA
 }
 
 enum StockEffect {
@@ -174,15 +179,3 @@ model Expense {
   updatedAt   DateTime @updatedAt
 }
 
-// =====================
-// Settings (الإعدادات)
-// =====================
-
-model Setting {
-  id        Int      @id @default(autoincrement())
-  key       String   @unique
-  value     String
-  type      String   @default("string")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
