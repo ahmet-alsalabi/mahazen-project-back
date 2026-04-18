@@ -9,7 +9,7 @@ import {
   Query,
   ParseIntPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiQuery } from '@nestjs/swagger';
 import { ItemsService } from './items.service';
 import { CreateItemDto, UpdateItemDto } from './dto';
 
@@ -20,7 +20,6 @@ export class ItemsController {
 
   // ----------- READ ALL / SEARCH -----------
   @Get()
-  @ApiOperation({ summary: 'الحصول على جميع المواد' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'search', required: false, type: String })
@@ -38,14 +37,12 @@ export class ItemsController {
 
   // ----------- INVENTORY SUMMARY -----------
   @Get('summary')
-  @ApiOperation({ summary: 'ملخص المخزون' })
   async getInventorySummary() {
     return this.itemsService.getInventorySummary();
   }
 
   // ----------- ITEMS TREE -----------
   @Get('tree')
-  @ApiOperation({ summary: 'الحصول على شجرة المواد أو اللوازم' })
   @ApiQuery({ name: 'type', required: false, enum: ['MATERIAL', 'SUPPLY'] })
   async getItemsTree(@Query('type') type?: 'MATERIAL' | 'SUPPLY') {
     return this.itemsService.getItemsTree(type);
@@ -53,7 +50,6 @@ export class ItemsController {
 
   // ----------- LEAF NODES -----------
   @Get('leaf-nodes')
-  @ApiOperation({ summary: 'الحصول على العناصر النهائية فقط (Leaf Nodes)' })
   @ApiQuery({ name: 'type', required: false, enum: ['MATERIAL', 'SUPPLY'] })
   async getLeafNodes(@Query('type') type?: 'MATERIAL' | 'SUPPLY') {
     return this.itemsService.getLeafNodes(type);
@@ -61,21 +57,18 @@ export class ItemsController {
 
   // ----------- READ ONE -----------
   @Get(':id')
-  @ApiOperation({ summary: 'الحصول على مادة واحدة' })
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return this.itemsService.findOne(id);
   }
 
   // ----------- CREATE -----------
   @Post()
-  @ApiOperation({ summary: 'إنشاء مادة جديدة' })
   async create(@Body() dto: CreateItemDto) {
     return this.itemsService.create(dto);
   }
 
   // ----------- UPDATE -----------
   @Patch(':id')
-  @ApiOperation({ summary: 'تحديث مادة' })
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateItemDto,
@@ -85,7 +78,6 @@ export class ItemsController {
 
   // ----------- DELETE -----------
   @Delete(':id')
-  @ApiOperation({ summary: 'حذف مادة' })
   async remove(@Param('id', ParseIntPipe) id: number) {
     return this.itemsService.remove(id);
   }

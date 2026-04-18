@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
@@ -258,7 +257,6 @@ async function seedItems() {
       data: {
         name: material.name,
         type: 'MATERIAL',
-        isLeaf: material.children.length === 0,
       },
     });
 
@@ -268,7 +266,6 @@ async function seedItems() {
           name: childName,
           type: 'MATERIAL',
           parentId: parent.id,
-          isLeaf: true,
         },
       });
     }
@@ -280,7 +277,6 @@ async function seedItems() {
       data: {
         name: supply.name,
         type: 'SUPPLY',
-        isLeaf: supply.children.length === 0,
       },
     });
 
@@ -292,7 +288,6 @@ async function seedItems() {
             name: child,
             type: 'SUPPLY',
             parentId: parent.id,
-            isLeaf: true,
           },
         });
       } else {
@@ -302,7 +297,6 @@ async function seedItems() {
             name: child.name,
             type: 'SUPPLY',
             parentId: parent.id,
-            isLeaf: child.children.length === 0,
           },
         });
 
@@ -312,7 +306,6 @@ async function seedItems() {
               name: grandChild,
               type: 'SUPPLY',
               parentId: subParent.id,
-              isLeaf: true,
             },
           });
         }

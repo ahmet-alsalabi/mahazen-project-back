@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { wrapResponse, formatSingle, formatList, paginationParams } from '../../common';
+import { wrapResponse, formatSingle, formatList, paginationParams, Messages } from '../../common';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 
@@ -56,6 +56,7 @@ export class CustomersService {
 
     return wrapResponse(
       formatList(customersWithBalance, this.basePath, total, page, limit),
+      Messages.CUSTOMERS_RETRIEVED,
     );
   }
 
@@ -73,13 +74,14 @@ export class CustomersService {
     });
 
     if (!customer) {
-      throw new NotFoundException(`العميل رقم ${id} غير موجود`);
+      throw new NotFoundException(Messages.CUSTOMER_NOT_FOUND);
     }
 
     const balance = await this.calculateBalance(id);
 
     return wrapResponse(
       formatSingle({ ...customer, calculatedBalance: balance }, this.basePath),
+      Messages.CUSTOMER_RETRIEVED,
     );
   }
 
@@ -91,7 +93,7 @@ export class CustomersService {
 
     return wrapResponse(
       formatSingle(customer, this.basePath),
-      'تم إنشاء العميل بنجاح',
+      Messages.CUSTOMER_CREATED,
     );
   }
 
@@ -107,7 +109,7 @@ export class CustomersService {
 
     return wrapResponse(
       formatSingle(updated, this.basePath),
-      'تم تحديث العميل بنجاح',
+      Messages.CUSTOMER_UPDATED,
     );
   }
 
@@ -125,7 +127,7 @@ export class CustomersService {
         where: { id },
       });
 
-      return wrapResponse(null, 'تم حذف العميل مع جميع معاملاته بنجاح');
+      return wrapResponse(null, Messages.CUSTOMER_DELETED);
     });
   }
 

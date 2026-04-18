@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { wrapResponse, formatList } from '../../common';
+import { wrapResponse, formatList, Messages } from '../../common';
 
 @Injectable()
 export class DepartmentsService {
@@ -15,7 +15,7 @@ export class DepartmentsService {
       orderBy: { id: 'asc' },
     });
 
-    return wrapResponse(formatList(departments, this.basePath));
+    return wrapResponse(formatList(departments, this.basePath), Messages.DEPARTMENTS_RETRIEVED);
   }
 
   // ----------- SEED DEFAULTS -----------
@@ -27,6 +27,7 @@ export class DepartmentsService {
       { name: 'مرتجع مشتريات', nameEn: 'Purchase Returns', type: 'PURCHASE_RETURN' as const, affectsStock: 'DECREASE' as const },
       { name: 'مرتجع مبيعات', nameEn: 'Sale Returns', type: 'SALE_RETURN' as const, affectsStock: 'INCREASE' as const },
       { name: 'مصاريف', nameEn: 'Expenses', type: 'EXPENSE' as const, affectsStock: 'NONE' as const },
+      { name: 'أمانة', nameEn: 'Trust', type: 'AMANA' as const, affectsStock: 'NONE' as const },
     ];
 
     for (const dept of defaults) {
@@ -37,6 +38,6 @@ export class DepartmentsService {
       });
     }
 
-    return wrapResponse(null, 'تم إنشاء الأقسام الافتراضية بنجاح');
+    return wrapResponse(null, Messages.DEPARTMENTS_SEEDED);
   }
 }

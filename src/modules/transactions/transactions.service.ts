@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { wrapResponse, formatSingle, formatList, paginationParams } from '../../common';
+import { wrapResponse, formatSingle, formatList, paginationParams, Messages } from '../../common';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { ItemsService } from '../items/items.service';
@@ -47,7 +47,7 @@ export class TransactionsService {
       this.prisma.transaction.count({ where }),
     ]);
 
-    return wrapResponse(formatList(transactions, this.basePath, total, page, limit));
+    return wrapResponse(formatList(transactions, this.basePath, total, page, limit), Messages.TRANSACTIONS_RETRIEVED);
   }
 
   // ----------- GET ONE -----------
@@ -63,10 +63,10 @@ export class TransactionsService {
     });
 
     if (!transaction) {
-      throw new NotFoundException(`المعاملة رقم ${id} غير موجودة`);
+      throw new NotFoundException(Messages.TRANSACTION_NOT_FOUND);
     }
 
-    return wrapResponse(formatSingle(transaction, this.basePath));
+    return wrapResponse(formatSingle(transaction, this.basePath), Messages.TRANSACTION_RETRIEVED);
   }
 
   // ----------- CREATE -----------
@@ -101,20 +101,20 @@ export class TransactionsService {
       });
     });
 
-    // Sync stock after transaction committed (uses aggregation = always accurate)
-    if (dto.itemId) {
-      await this.itemsService.syncItemStock(dto.itemId);
+    const isAmana = createdTransaction.department.type === 'AMANA';
+
+    if (!isAmana) {
+      if (dto.itemId) await this.itemsService.syncItemStock(dto.itemId);
+      if (dto.customerId) await this.refreshCustomerBalance(dto.customerId);
     }
 
-    if (dto.customerId) await this.refreshCustomerBalance(dto.customerId);
-
-    return wrapResponse(formatSingle(createdTransaction, this.basePath), 'تم إنشاء المعاملة بنجاح');
+    return wrapResponse(formatSingle(createdTransaction, this.basePath), Messages.TRANSACTION_CREATED);
   }
 
   // ----------- UPDATE -----------
   async update(id: number, dto: UpdateTransactionDto) {
     const existing = await this.prisma.transaction.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('المعاملة غير موجودة');
+    if (!existing) throw new NotFoundException(Messages.TRANSACTION_NOT_FOUND);
 
     const quantity = dto.quantity ?? Number(existing.quantity);
     const unitPrice = dto.unitPrice ?? Number(existing.unitPrice);
@@ -130,41 +130,42 @@ export class TransactionsService {
       include: { department: true, customer: true, item: true },
     });
 
-    // Sync stock for the item(s) affected — covers item change scenario
-    const affectedItems = new Set<number>();
-    if (existing.itemId) affectedItems.add(existing.itemId);
-    if (dto.itemId && dto.itemId !== existing.itemId) affectedItems.add(dto.itemId);
-    await Promise.all(
-      Array.from(affectedItems).map((itemId) =>
-        this.itemsService.syncItemStock(itemId),
-      ),
-    );
+    const dept = await this.validateDepartment(updated.departmentId);
+    const isAmana = dept.type === 'AMANA';
 
-    if (existing.customerId) await this.refreshCustomerBalance(existing.customerId);
-    if (dto.customerId && dto.customerId !== existing.customerId) {
-      await this.refreshCustomerBalance(dto.customerId);
+    if (!isAmana) {
+      const affectedItems = new Set<number>();
+      if (existing.itemId) affectedItems.add(existing.itemId);
+      if (dto.itemId && dto.itemId !== existing.itemId) affectedItems.add(dto.itemId);
+      await Promise.all(
+        Array.from(affectedItems).map((itemId) =>
+          this.itemsService.syncItemStock(itemId),
+        ),
+      );
+
+      if (existing.customerId) await this.refreshCustomerBalance(existing.customerId);
+      if (dto.customerId && dto.customerId !== existing.customerId) {
+        await this.refreshCustomerBalance(dto.customerId);
+      }
     }
 
-    return wrapResponse(formatSingle(updated, this.basePath), 'تم تحديث المعاملة بنجاح');
+    return wrapResponse(formatSingle(updated, this.basePath), Messages.TRANSACTION_UPDATED);
   }
 
   // ----------- DELETE -----------
   async remove(id: number) {
     const transaction = await this.prisma.transaction.findUnique({ where: { id } });
-    if (!transaction) throw new NotFoundException('المعاملة غير موجودة');
+    if (!transaction) throw new NotFoundException(Messages.TRANSACTION_NOT_FOUND);
 
+    const dept = await this.validateDepartment(transaction.departmentId);
     await this.prisma.transaction.delete({ where: { id } });
 
-    // Recalculate stock AFTER deletion so the removed quantity is excluded
-    if (transaction.itemId) {
-      await this.itemsService.syncItemStock(transaction.itemId);
+    if (dept.type !== 'AMANA') {
+      if (transaction.itemId) await this.itemsService.syncItemStock(transaction.itemId);
+      if (transaction.customerId) await this.refreshCustomerBalance(transaction.customerId);
     }
 
-    if (transaction.customerId) {
-      await this.refreshCustomerBalance(transaction.customerId);
-    }
-
-    return wrapResponse(null, 'تم حذف المعاملة بنجاح');
+    return wrapResponse(null, Messages.TRANSACTION_DELETED);
   }
 
   // ----------- FINANCIAL SUMMARY -----------
