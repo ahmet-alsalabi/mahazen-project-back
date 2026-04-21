@@ -1,38 +1,31 @@
-import { IsEmail, IsString, MinLength, IsOptional, IsEnum } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEmail, IsString, IsNotEmpty, IsDefined, MinLength } from 'class-validator';
 
-export enum Role {
-  ADMIN = 'ADMIN',
-  USER = 'USER',
-  VIEWER = 'VIEWER',
+export class SetupDto {
+  @IsDefined({ message: 'الاسم مطلوب' })
+  @IsNotEmpty({ message: 'الاسم مطلوب' })
+  @IsString({ message: 'الاسم يجب أن يكون نصاً' })
+  name!: string;
+
+  @IsDefined({ message: 'البريد الإلكتروني مطلوب' })
+  @IsNotEmpty({ message: 'البريد الإلكتروني مطلوب' })
+  @IsEmail({}, { message: 'البريد الإلكتروني غير صالح' })
+  email!: string;
+
+  @IsDefined({ message: 'كلمة المرور مطلوبة' })
+  @IsNotEmpty({ message: 'كلمة المرور مطلوبة' })
+  @IsString({ message: 'كلمة المرور يجب أن تكون نصاً' })
+  @MinLength(8, { message: 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' })
+  password!: string;
 }
 
-export class RegisterDto {
-  @ApiProperty({ description: 'البريد الإلكتروني' })
-  @IsEmail()
-  email: string;
+export class AuthLoginDto {
+  @IsDefined({ message: 'البريد الإلكتروني مطلوب' })
+  @IsNotEmpty({ message: 'البريد الإلكتروني مطلوب' })
+  @IsEmail({}, { message: 'البريد الإلكتروني غير صالح' })
+  email!: string;
 
-  @ApiProperty({ description: 'كلمة المرور', minLength: 6 })
-  @IsString()
-  @MinLength(6)
-  password: string;
-
-  @ApiProperty({ description: 'الاسم' })
-  @IsString()
-  name: string;
-
-  @ApiPropertyOptional({ description: 'الصلاحية', enum: Role })
-  @IsEnum(Role)
-  @IsOptional()
-  role?: Role;
-}
-
-export class LoginDto {
-  @ApiProperty({ description: 'البريد الإلكتروني' })
-  @IsEmail()
-  email: string;
-
-  @ApiProperty({ description: 'كلمة المرور' })
-  @IsString()
-  password: string;
+  @IsDefined({ message: 'كلمة المرور مطلوبة' })
+  @IsNotEmpty({ message: 'كلمة المرور مطلوبة' })
+  @IsString({ message: 'كلمة المرور يجب أن تكون نصاً' })
+  password!: string;
 }
